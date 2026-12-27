@@ -1,0 +1,118 @@
+// Local and LAN development adapter. Node 24+, no cloud credentials.
+import { createServer } from "node:http";
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { WebSocketServer } from "ws";
+import { code, create, project, processMessage } from "./room.ts";
+export function server(file = "dt.sqlite") {
+  const db = new DatabaseSync(file);
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS rooms(id TEXT PRIMARY KEY, data TEXT, updated INTEGER)",
+  );
+  const read = db.prepare("SELECT data FROM rooms WHERE id=?");
+  const save = db.prepare("INSERT OR REPLACE INTO rooms VALUES(?,?,?)");
+  const write = (k, r) => save.run(k, JSON.stringify(r), Date.now());
+  const sockets = new WebSocketServer({ noServer: true, maxPayload: 4096 });
+  const clients = (k) =>
+    [...sockets.clients].filter(
+      (s) => s.room === k && s.id && s.readyState === 1,
+    );
+  const online = (k) => new Set(clients(k).map((s) => s.id));
+  function broadcast(k, r) {
+    const ids = online(k);
+    for (const s of clients(k)) s.send(JSON.stringify(project(r, s.id, ids)));
+  }
+  const http = createServer((req, res) => {
+    const path = new URL(req.url, "http://localhost").pathname;
+    if (path === "/api/create" && req.method === "POST") {
+      let k = code();
+      while (read.get(k)) k = code();
+      write(k, create());
+      res.end(k);
+      return;
+    }
+    const mime = {
+      "/": "text/html",
+      "/app.js": "text/javascript",
+      "/style.css": "text/css",
+    }[path];
+    if (!mime || typeof mime !== "string") {
+      res.writeHead(404).end();
+      return;
+    }
+    res.setHeader("Content-Type", mime + "; charset=utf-8");
+    res.end(
+      readFileSync(
+        new URL(
+          "../web/" + (path === "/" ? "index.html" : path.slice(1)),
+          import.meta.url,
+        ),
+      ),
+    );
+  });
+  http.on("upgrade", (req, sock, head) => {
+    const k = /^\/ws\/(\d{6})$/.exec(req.url)?.[1];
+    if (
+      !k ||
+      (req.headers.origin &&
+        req.headers.origin !== "http://" + req.headers.host)
+    )
+      return sock.destroy();
+    sockets.handleUpgrade(req, sock, head, (s) => {
+      s.room = k;
+      if (!read.get(k)) {
+        s.close(4004, "房间不存在");
+        return;
+      }
+      s.on("error", () => {});
+      s.on("message", (buf) => {
+        try {
+          const m = JSON.parse(buf.toString());
+          const result = processMessage(
+            JSON.parse(read.get(k).data),
+            s.id,
+            m,
+            online(k),
+          );
+          if (result.reply) return s.send(JSON.stringify(result.reply));
+          write(k, result.draft);
+          if (!s.id) {
+            for (const other of clients(k))
+              if (other.id === m.id) other.close(4001, "已在其他页面恢复");
+            s.id = m.id;
+          }
+          if (m.t === "leave") s.close(4000, "已退出");
+          broadcast(k, result.draft);
+        } catch (e) {
+          s.send(JSON.stringify({ error: e.message }));
+          if (!s.id) s.close(4003, "无法加入");
+        }
+      });
+      s.on("close", () => {
+        if (s.id && http.listening && read.get(k))
+          broadcast(k, JSON.parse(read.get(k).data));
+      });
+    });
+  });
+  const cleanup = setInterval(() => {
+    const old = db
+      .prepare("SELECT id FROM rooms WHERE updated<?")
+      .all(Date.now() - 7200000);
+    for (const { id } of old)
+      if (!clients(id).length)
+        db.prepare("DELETE FROM rooms WHERE id=?").run(id);
+  }, 60000);
+  cleanup.unref();
+  http.on("close", () => {
+    clearInterval(cleanup);
+    db.close();
+  });
+  return http;
+}
+if (import.meta.main) {
+  const port = Number(process.env.PORT || 8788),
+    host = process.env.HOST || "127.0.0.1";
+  server().listen(port, host, () =>
+    console.log("DT http://" + host + ":" + port),
+  );
+}

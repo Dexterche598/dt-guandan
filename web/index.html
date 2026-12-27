@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DT的赌局 · 联机测试</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <strong>DT的赌局</strong><span id="status">好友掼蛋 · 联机测试</span>
+      </header>
+      <section id="home">
+        <h1>找朋友开一桌</h1>
+        <p>四人组队 · 对面是队友 · 满桌可观战</p>
+        <label
+          >你的昵称<input
+            id="nickname"
+            maxlength="14"
+            autocomplete="nickname"
+            placeholder="输入昵称" /></label
+        ><button class="primary" id="create">创建房间</button>
+        <hr />
+        <label
+          >房间号<input
+            inputmode="numeric"
+            maxlength="6"
+            id="code"
+            placeholder="6 位数字"
+        /></label>
+        <button id="join">加入房间</button><button id="watch">观战</button>
+      </section>
+      <div id="room"></div>
+      <output id="notice" role="status"></output>
+    </main>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

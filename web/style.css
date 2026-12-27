@@ -1,0 +1,158 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  background: #0b1120;
+  color: #e6eefc;
+  font: 16px/1.5 system-ui;
+  margin: 0;
+}
+main {
+  max-width: 1080px;
+  margin: auto;
+  padding: 3vw;
+}
+header,
+nav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+header {
+  padding-bottom: 16px;
+  border-bottom: 1px solid #31405a;
+  margin-bottom: 16px;
+}
+strong {
+  margin-right: auto;
+  color: #65f3dc;
+  font-size: 20px;
+}
+#home {
+  max-width: 460px;
+  margin: 6vh auto;
+}
+section {
+  background: #141f33;
+  border: 1px solid #30405b;
+  padding: 16px;
+  border-radius: 14px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+hr {
+  border: 1px solid #30405b;
+  margin: 22px 0;
+}
+button,
+input,
+select {
+  font: inherit;
+  background: #223350;
+  color: inherit;
+  border: 1px solid #3c5273;
+  border-radius: 8px;
+  padding: 9px 14px;
+  margin: 4px 3px;
+  max-width: 100%;
+}
+button {
+  cursor: pointer;
+  font-weight: 600;
+  touch-action: manipulation;
+}
+button:hover,
+.turn {
+  border-color: #65f3dc;
+}
+.primary {
+  background: #65f3dc;
+  color: #071728;
+}
+label {
+  display: block;
+  color: #aec1db;
+}
+label input {
+  display: block;
+  width: 100%;
+  margin: 8px 0;
+}
+small,
+summary,
+#status {
+  color: #9fb5d6;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.grid section {
+  margin: 0;
+  padding: 10px;
+}
+h3 {
+  margin: 5px 0;
+}
+.hand {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 24px 0 12px;
+}
+.card {
+  display: inline-block;
+  font: bold 19px/1.4 system-ui;
+  background: #fff;
+  color: #13233c;
+  padding: 8px 4px;
+  border: 2px solid #bec8d4;
+  min-width: 44px;
+  margin: 1px;
+  border-radius: 6px;
+}
+.red {
+  color: #be2046;
+}
+.up {
+  transform: translateY(-9px);
+  background: #92fff2;
+}
+.allowed {
+  border-color: #ef961c;
+}
+output:not(:empty) {
+  position: fixed;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #ffd694;
+  color: #152342;
+  padding: 12px;
+  border-radius: 10px;
+}
+@media (max-width: 620px) {
+  .grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  button {
+    padding: 8px;
+  }
+  section {
+    padding: 10px;
+  }
+  nav {
+    gap: 0;
+  }
+  strong {
+    font-size: 16px;
+  }
+  .hand {
+    gap: 3px;
+  }
+  .card {
+    min-width: 36px;
+    font-size: 16px;
+  }
+}

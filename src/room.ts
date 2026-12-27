@@ -1,0 +1,193 @@
+import {
+  check,
+  choices,
+  fresh,
+  giveBack,
+  play,
+  returns,
+  settle,
+  start,
+  type Game,
+  type Score,
+} from "./game.ts";
+import { random } from "./cards.ts";
+export const code = () => String(100000 + random(900000));
+export type Player = { id: string; name: string; ready: boolean };
+export type Room = {
+  v: number;
+  seats: (Player | null)[];
+  viewers: Player[];
+  mode: "single" | "match";
+  level: number;
+  score: Score;
+  g?: Game;
+  history: { order: number[]; level: number; step: number; names: string[] }[];
+  chat: string[];
+};
+export const create = (): Room => ({
+  v: 0,
+  seats: [null, null, null, null],
+  viewers: [],
+  mode: "match",
+  level: 0,
+  score: fresh(),
+  history: [],
+  chat: [],
+});
+export const seat = (r: Room, id: string) =>
+  r.seats.findIndex((p) => p?.id === id);
+export const active = (r: Room) => !!r.g && r.g.turn !== -1;
+const owner = (r: Room) => r.seats.findIndex(Boolean);
+const clean = (s: unknown, n: number) =>
+  typeof s === "string"
+    ? s
+        .trim()
+        .replace(/[\u0000-\u001f]/g, "")
+        .slice(0, n)
+    : "";
+export function join(r: Room, m: any) {
+  check(typeof m.id === "string" && /^[a-f0-9]{32}$/.test(m.id), "身份无效");
+  if ([...r.seats, ...r.viewers].some((p) => p?.id === m.id)) return;
+  const p = { id: m.id, name: clean(m.name, 14), ready: false };
+  check(p.name, "请输入昵称");
+  const i = r.seats.indexOf(null);
+  if (i < 0 || m.watch) {
+    check(r.viewers.length < 6, "观战已满");
+    r.viewers.push(p);
+  } else r.seats[i] = p;
+  r.v++;
+}
+export function project(r: Room, id: string, online: Set<string>) {
+  const i = seat(r, id),
+    g = r.g;
+  return {
+    v: r.v,
+    me: i,
+    host: owner(r),
+    mode: r.mode,
+    level: r.level,
+    score: r.score,
+    history: r.history,
+    chat: r.chat,
+    players: r.seats.map(
+      (p) => p && { name: p.name, ready: p.ready, online: online.has(p.id) },
+    ),
+    viewers: r.viewers.filter((p) => online.has(p.id)).map((p) => p.name),
+    game: g && {
+      turn: g.turn,
+      level: g.level,
+      hand: g.hands[i] ?? [],
+      remaining: g.hands.map((h) => (h.length <= 10 ? h.length : null)),
+      order: g.order,
+      last: g.last,
+      passes: g.passes,
+      note: g.note,
+      tribute: g.tribute,
+      allowed: returns(g, i),
+    },
+  };
+}
+// The caller supplies a private draft and commits only after successful validation.
+export function act(r: Room, id: string, m: any, online: Set<string>) {
+  const i = seat(r, id),
+    p = r.seats[i] ?? r.viewers.find((p) => p.id === id);
+  check(p, "请重新加入");
+  const g = r.g;
+  if (m.t === "chat") {
+    const msg = clean(m.text, 80);
+    check(msg, "消息不能为空");
+    r.chat = [...r.chat, p.name + " · " + msg].slice(-20);
+    return;
+  }
+  check(m.v === r.v, "牌局已更新，请重试");
+  if (m.t === "leave" || m.t === "sit") {
+    check(i < 0 || !active(r), "牌局中请保留座位");
+    if (m.t === "sit") {
+      check(
+        Number.isInteger(m.index) && r.seats[m.index] === null,
+        "座位不可用",
+      );
+      r.seats[m.index] = p;
+      p.ready = false;
+    }
+    if (i >= 0) r.seats[i] = null;
+    else r.viewers = r.viewers.filter((q) => q.id !== id);
+  } else {
+    check(i >= 0, "观战中");
+    if (m.t === "config") {
+      check(!active(r) && owner(r) === i && !r.g, "仅首局房主可设置");
+      check(
+        ["single", "match"].includes(m.mode) &&
+          Number.isInteger(m.level) &&
+          m.level >= 0 &&
+          m.level <= 12,
+        "设置无效",
+      );
+      r.mode = m.mode;
+      r.level = m.mode === "single" ? m.level : 0;
+      r.seats.forEach((q) => {
+        if (q) q.ready = false;
+      });
+    } else if (m.t === "ready") {
+      check(!active(r), "已经开局");
+      p.ready = !p.ready;
+      if (r.seats.every((q) => q?.ready && online.has(q.id))) {
+        const reset = r.score.champ !== undefined || r.mode === "single";
+        if (reset) r.score = fresh();
+        const prior = reset ? [] : (g?.order ?? []);
+        r.g = start(
+          r.mode === "single"
+            ? r.level
+            : r.score.levels[prior.length ? prior[0] % 2 : 0],
+          prior,
+        );
+        r.seats.forEach((q) => (q!.ready = false));
+      }
+    } else {
+      check(g && active(r), "尚未开局");
+      if (m.t === "return") giveBack(g, i, m.card);
+      else {
+        check(m.t === "play" || m.t === "pass", "操作无效");
+        if (m.t === "play") {
+          check(m.cards?.length, "请选择牌");
+          const opts = choices(g, i, m.cards);
+          if (opts.length > 1 && !m.label)
+            return { options: opts, v: r.v, cards: m.cards };
+        }
+        play(g, i, m.t === "pass" ? [] : m.cards, m.label);
+        if (g.turn === -1) {
+          const caller = r.history.at(-1)?.order[0] ?? 0;
+          const step =
+            r.mode === "single" ? 0 : settle(r.score, g.order, caller % 2);
+          r.history.push({
+            order: g.order,
+            level: g.level,
+            step,
+            names: r.seats.map((q) => q!.name),
+          });
+          if (r.history.length > 100) r.history.shift();
+        }
+      }
+    }
+  }
+  r.v++;
+}
+export function processMessage(
+  r: Room,
+  id: string | undefined,
+  m: any,
+  online: Set<string>,
+) {
+  const draft = structuredClone(r);
+  if (!id) {
+    check(m.t === "join", "请先入房");
+    draft.viewers = draft.viewers.filter(
+      (p) => online.has(p.id) || p.id === m.id,
+    );
+    join(draft, m);
+  } else {
+    const reply = act(draft, id, m, online);
+    if (reply) return { reply };
+  }
+  return { draft };
+}

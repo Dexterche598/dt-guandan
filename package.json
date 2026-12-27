@@ -1,0 +1,20 @@
+{
+  "name": "dt-guandan",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/local.js",
+    "test": "node --test test/*.test.js",
+    "dev": "wrangler dev",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "ws": "^8.18.3"
+  },
+  "devDependencies": {
+    "prettier": "^3",
+    "wrangler": "^4",
+    "@cloudflare/workers-types": "^4",
+    "typescript": "^5"
+  }
+}
