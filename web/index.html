@@ -2,38 +2,54 @@
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>DT的赌局 · 联机测试</title>
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#14243b" />
+    <title>放课后掼蛋</title>
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
-    <main>
+    <main id="home">
+      <div class="scenery"></div>
+      <div class="hero"></div>
       <header>
-        <strong>DT的赌局</strong><span id="status">好友掼蛋 · 联机测试</span>
-      </header>
-      <section id="home">
-        <h1>找朋友开一桌</h1>
-        <p>四人组队 · 对面是队友 · 满桌可观战</p>
-        <label
-          >你的昵称<input
+        <label class="profile"
+          ><span class="portrait"></span
+          ><input
             id="nickname"
             maxlength="14"
-            autocomplete="nickname"
-            placeholder="输入昵称" /></label
-        ><button class="primary" id="create">创建房间</button>
-        <hr />
-        <label
-          >房间号<input
-            inputmode="numeric"
-            maxlength="6"
-            id="code"
-            placeholder="6 位数字"
-        /></label>
-        <button id="join">加入房间</button><button id="watch">观战</button>
-      </section>
-      <div id="room"></div>
-      <output id="notice" role="status"></output>
+            aria-label="昵称"
+            placeholder="输入昵称"
+            autocomplete="nickname" /><span data-icon="edit"></span></label
+        ><button
+          data-action="settings"
+          aria-label="设置"
+          data-icon="settings"
+        ></button>
+      </header>
+      <div class="menu">
+        <div class="edition">
+          <span data-icon="pulse"></span> BAND SESSION
+        </div>
+        <h1>放课后<span>掼蛋</span></h1>
+        <div class="caption">After School Guandan <i></i> 04 PLAYERS</div>
+        <button id="create" class="ticket primary" data-action="create">
+          <span data-icon="plus"></span>创建房间<span data-icon="right"></span>
+        </button>
+        <button id="join" class="ticket" data-action="join">
+          <span data-icon="door"></span>加入房间<span data-icon="right"></span>
+        </button>
+      </div>
+      <footer>
+        <div class="switchLabel">主题切换<small>BAND SELECT</small></div>
+        <div id="themes"></div>
+      </footer>
     </main>
+    <main id="room" hidden></main>
+    <dialog id="panel"></dialog>
+    <output role="status" id="notice"></output>
     <script type="module" src="/app.js"></script>
   </body>
 </html>

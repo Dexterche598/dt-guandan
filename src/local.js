@@ -23,7 +23,7 @@ export function server(file = "dt.sqlite") {
     for (const s of clients(k)) s.send(JSON.stringify(project(r, s.id, ids)));
   }
   const http = createServer((req, res) => {
-    const path = new URL(req.url, "http://localhost").pathname;
+    const path = req.url.split("?")[0];
     if (path === "/api/create" && req.method === "POST") {
       let k = code();
       while (read.get(k)) k = code();
@@ -31,24 +31,41 @@ export function server(file = "dt.sqlite") {
       res.end(k);
       return;
     }
-    const mime = {
-      "/": "text/html",
-      "/app.js": "text/javascript",
-      "/style.css": "text/css",
-    }[path];
+    const mime =
+      {
+        "/": "text/html",
+        "/index.html": "text/html",
+        "/art/credits.html": "text/html",
+        "/style.css": "text/css",
+      }[path] ||
+      (/^\/[a-z-]+\.js$/.test(path)
+        ? "text/javascript"
+        : /^\/art\/[a-z0-9_-]+\.(webp|jpg|png|svg|woff2)$/.test(path)
+          ? {
+              jpg: "image/jpeg",
+              webp: "image/webp",
+              png: "image/png",
+              svg: "image/svg+xml",
+              woff2: "font/woff2",
+            }[path.split(".").pop()]
+          : null);
     if (!mime || typeof mime !== "string") {
       res.writeHead(404).end();
       return;
     }
     res.setHeader("Content-Type", mime + "; charset=utf-8");
-    res.end(
-      readFileSync(
-        new URL(
-          "../web/" + (path === "/" ? "index.html" : path.slice(1)),
-          import.meta.url,
+    try {
+      res.end(
+        readFileSync(
+          new URL(
+            "../web/" + (path === "/" ? "index.html" : path.slice(1)),
+            import.meta.url,
+          ),
         ),
-      ),
-    );
+      );
+    } catch {
+      res.writeHead(404).end();
+    }
   });
   http.on("upgrade", (req, sock, head) => {
     const k = /^\/ws\/(\d{6})$/.exec(req.url)?.[1];
@@ -113,6 +130,6 @@ if (import.meta.main) {
   const port = Number(process.env.PORT || 8788),
     host = process.env.HOST || "127.0.0.1";
   server().listen(port, host, () =>
-    console.log("DT http://" + host + ":" + port),
+    console.log("放课后掼蛋 http://" + host + ":" + port),
   );
 }

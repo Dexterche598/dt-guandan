@@ -16,8 +16,8 @@ async function main() {
       p.on("pageerror", (e) => errors.push(e.message));
       p.setDefaultTimeout(6500);
       await p.goto(url);
-      await p.fill("#nickname", "测试" + i);
-      await p.click(i === 0 ? "#create" : i === 4 ? "#watch" : "#join");
+      await p.fill(i ? "#joinName" : "#nickname", "测试" + i);
+      await p.click(i === 0 ? "#create" : i === 4 ? "#watch" : "#enter");
       await p.waitForSelector("#room nav");
       url = p.url();
       pages.push(p);
@@ -47,7 +47,10 @@ async function main() {
     await p.reload();
     await p.waitForSelector(".hand");
     assert.equal(await p.locator(".hand").innerText(), before);
-    await p.locator(".hand button").first().click();
+    await p
+      .locator(".hand button")
+      .first()
+      .click({ position: { x: 9, y: 12 } });
     await p.click('[data-action="play"]');
     await observer.getByText(/单张/).first().waitFor();
     assert.equal(await p.locator(".hand button").count(), 26);
