@@ -16,7 +16,7 @@ async function main() {
     for (let i = 0; i < 4; i++) {
       const p = await browser.newPage({
         viewport: { width: 1440, height: 900 },
-        hasTouch: true,
+        reducedMotion: "no-preference",
       });
       players.push(p);
       p.on("pageerror", (e) => errors.push(e.message));
@@ -48,6 +48,8 @@ async function main() {
       if (!i) {
         await p.setViewportSize({ width: 844, height: 390 });
         await capture(p, "lobby-mobile");
+        await p.setViewportSize({ width: 390, height: 844 });
+        await capture(p, "lobby-portrait");
         await p.setViewportSize({ width: 1440, height: 900 });
       }
       await p.click(i ? "#enter" : "#create");
@@ -77,6 +79,21 @@ async function main() {
       ];
     const lead = await current();
     await lead.waitForTimeout(780);
+    const edge = lead.locator(".row .stock").first();
+    const rest = await edge.boundingBox();
+    await lead.mouse.move(rest.x + 16, rest.y + 32);
+    await lead.waitForTimeout(220);
+    const hover = await edge.boundingBox();
+    assert.ok(hover.y < rest.y - 2, "Hover should lift the card");
+    await lead.mouse.down();
+    await lead.mouse.up();
+    await lead.waitForTimeout(220);
+    assert.ok(
+      (await edge.boundingBox()).y < hover.y - 3,
+      "Selection should lift further",
+    );
+    await lead.click(action("clear"));
+    await lead.waitForTimeout(200);
     const first = lead.locator(".hand .card:has(img):not(.joker)").first();
     await (
       (await first.count()) ? first : lead.locator(".hand .card").first()
@@ -102,6 +119,8 @@ async function main() {
       [844, 390],
       [667, 375],
       [568, 320],
+      [320, 568],
+      [768, 1024],
       [390, 844],
     ]) {
       await p.setViewportSize({ width, height });
@@ -109,7 +128,20 @@ async function main() {
       const stats = await p.evaluate(() => {
         const cards = Array.from(document.querySelectorAll(".row .card"));
         const bounds = (el) => el.getBoundingClientRect();
+        const blocked = Array.from(
+          document.querySelectorAll(
+            ".actions button,.handtools button,nav button",
+          ),
+        )
+          .filter((el) => {
+            const { left, top, width, height } = bounds(el);
+            return !el.contains(
+              document.elementFromPoint(left + width / 2, top + height / 2),
+            );
+          })
+          .map((el) => el.dataset.action);
         const bad = cards.filter((el) => {
+          const paper = bounds(el.querySelector(".stock"));
           const { width: w, height: h, left: x, top: y } = bounds(el);
           const mark = bounds(
             el.querySelector(".corner small") ||
@@ -118,6 +150,9 @@ async function main() {
           );
           return (
             Math.abs(w / h - 5 / 7) > 0.002 ||
+            paper.left < -1 ||
+            paper.bottom > innerHeight + 1 ||
+            paper.right > innerWidth + 1 ||
             x < 0 ||
             y + h > innerHeight + 1 ||
             x + w > innerWidth + 1 ||
@@ -131,6 +166,7 @@ async function main() {
         });
         return {
           n: cards.length,
+          blocked,
           hidden: bad.map((el) => el.ariaLabel),
           cw: bounds(cards[0]).width,
           corner: bounds(cards[0].querySelector(".corner")).width,
@@ -140,6 +176,7 @@ async function main() {
       console.log(width, stats);
       await capture(p, "w" + width);
       assert.equal(stats.n, 27);
+      assert.deepEqual(stats.blocked, []);
       assert.deepEqual(stats.hidden, []);
       assert.ok(stats.overflow <= 1);
       if (![1440, 844, 667].includes(width)) continue;
@@ -154,6 +191,9 @@ async function main() {
         await p.mouse.up();
       } else {
         const client = await p.context().newCDPSession(p);
+        await client.send("Emulation.setTouchEmulationEnabled", {
+          enabled: true,
+        });
         const touch = (type, x) =>
           client.send("Input.dispatchTouchEvent", {
             type,
@@ -162,6 +202,9 @@ async function main() {
         await touch("touchStart", a.x + 8);
         await touch("touchMove", b.x + 8);
         await touch("touchEnd");
+        await client.send("Emulation.setTouchEmulationEnabled", {
+          enabled: false,
+        });
         await client.detach();
       }
       await p.waitForTimeout(200);
@@ -193,7 +236,7 @@ async function main() {
     const credits = await lead.request.get(base + "/art/credits.html");
     assert.ok(credits.ok());
     console.log(
-      "OK: eight viewports, mouse, touch, passing, next lead, settings, chat, credits",
+      "OK: ten viewports, card edges, hover, buttons, mouse, touch, passing, next lead, settings, chat, credits",
     );
     assert.deepEqual(errors, []);
   } finally {

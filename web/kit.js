@@ -74,10 +74,47 @@ export function faceArt(id) {
     '<img draggable="false" alt="" class="art" src="/art/' + id + '.webp">'
   );
 }
+// Standard pip positions, read from the top edge of the printed card.
+function spots(r, s) {
+  if (r === 12) return '<span class="ace">' + icon(s) + "</span>";
+  const count = r + 2;
+  const rows =
+    count < 4
+      ? []
+      : count < 6
+        ? [14, 86]
+        : count < 9
+          ? [14, 50, 86]
+          : [14, 38, 62, 86];
+  const middle = {
+    2: [14, 86],
+    3: [14, 50, 86],
+    5: [50],
+    7: [32],
+    8: [32, 68],
+    9: [50],
+    10: [26, 74],
+  };
+  const dot = (x, y) =>
+    '<i style="left:' + x + "%;top:" + y + '%">' + icon(s) + "</i>";
+  return (
+    '<span class="pips">' +
+    rows.map((y) => dot(20, y) + dot(80, y)).join("") +
+    (middle[count] || []).map((y) => dot(50, y)).join("") +
+    "</span>"
+  );
+}
 export function Card(
   c,
   l,
-  { hand = false, selected = false, allowed = false, index = 0 } = {},
+  {
+    hand = false,
+    selected = false,
+    allowed = false,
+    index = 0,
+    spread = 0,
+    depth = 0,
+  } = {},
 ) {
   const r = rank(c),
     s = suit(c),
@@ -89,6 +126,9 @@ export function Card(
   const label = joker
     ? ranks[r]
     : "黑桃 红桃 梅花 方块".split(" ")[s] + ranks[r] + (isWild ? "逢人配" : "");
+  const corner =
+    (joker ? ranks[r].split("").join("<br>") : ranks[r] + icon(s)) +
+    (isWild ? "<small>配</small>" : r === l ? "<small>级</small>" : "");
   return (
     "<" +
     tag +
@@ -99,18 +139,22 @@ export function Card(
     (joker ? " joker" : "") +
     '" style="--i:' +
     index +
+    ";--tilt:" +
+    (spread * depth * 52).toFixed(2) +
+    "deg;--arc:" +
+    (spread * spread * depth * 100).toFixed(2) +
+    "%" +
     '" aria-label="' +
     label +
     '" ' +
     (hand ? 'data-card="' + c + '" aria-pressed="' + selected + '"' : "") +
-    ">" +
-    ((r >= 9 && r <= 11) || joker
-      ? faceArt(art)
-      : '<span class="pip">' + icon(s) + "</span>") +
+    '><span class="stock"><span class="front">' +
+    ((r >= 9 && r <= 11) || joker ? faceArt(art) : spots(r, s)) +
     '<span class="corner">' +
-    (joker ? ranks[r].split("").join("<br>") : ranks[r] + icon(s)) +
-    (isWild ? "<small>配</small>" : r === l ? "<small>级</small>" : "") +
-    "</span></" +
+    corner +
+    '</span><span aria-hidden="true" class="corner inverted">' +
+    corner +
+    '</span></span><span class="back"></span></span></' +
     tag +
     ">"
   );

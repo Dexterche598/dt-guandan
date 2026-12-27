@@ -18,6 +18,15 @@ test("Every physical card has its own ID, with 14 distinct face images", () => {
   }
   assert.equal(images.size, 14);
 });
+test("Each number card has the correct pip count and two printed indices", () => {
+  for (let id = 0; id < 108; id++) {
+    const r = rank(id);
+    const card = Card(id, 0);
+    assert.equal(card.match(/class="corner[ "]/g)?.length, 2);
+    if (r < 9) assert.equal(card.match(/<i /g)?.length, r + 2);
+    if (r === 12) assert.ok(card.includes('class="ace"'));
+  }
+});
 test("Hints are playable against the authoritative evaluator and use owned cards", () => {
   for (let level = 0; level < 13; level++) {
     const [hand, opponent] = deal(level);

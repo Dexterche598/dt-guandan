@@ -43,17 +43,26 @@ async function main() {
           )
         ).indexOf(1)
       ];
+    const handIds = () =>
+      p
+        .locator(".hand [data-card]")
+        .evaluateAll((cards) => cards.map((card) => card.dataset.card));
+    const ids = await handIds();
     const before = await p.locator(".hand").innerText();
     await p.reload();
     await p.waitForSelector(".hand");
     assert.equal(await p.locator(".hand").innerText(), before);
+    assert.deepEqual(await handIds(), ids);
     await p
       .locator(".hand button")
       .first()
       .click({ position: { x: 9, y: 12 } });
     await p.click('[data-action="play"]');
     await observer.getByText(/单张/).first().waitFor();
+    // The observer and player receive independent WebSocket updates.
+    await p.locator(".playzone .played").waitFor();
     assert.equal(await p.locator(".hand button").count(), 26);
+    assert.deepEqual(await handIds(), ids.slice(1));
     assert.deepEqual(errors, []);
     console.log(
       "OK 5 browser contexts: create, invite, ready, observe, reload, play",

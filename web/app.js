@@ -47,6 +47,11 @@ document
 function theme() {
   body.dataset.theme = pref.theme;
   body.classList.toggle("still", !pref.motion);
+  for (const el of home.querySelectorAll(".index"))
+    el.innerHTML = "A" + icon(pref.theme);
+  $("signature").textContent = bands[pref.theme];
+  home.querySelector(".second span").innerHTML =
+    "K" + icon(pref.theme === 1 ? 0 : 1);
   $("themes").innerHTML = suitsOrder
     .map(
       (s) =>
@@ -57,6 +62,9 @@ function theme() {
         '" data-action="theme:' +
         s +
         '">' +
+        "<i>" +
+        faceArt(s + "-q") +
+        "</i>" +
         icon(s) +
         "<span>" +
         bands[s] +
@@ -249,7 +257,7 @@ function seat(j) {
           ? '<svg class="ring" viewBox="0 0 100 100"><circle pathLength="100" cx="50" cy="50" r="47"/></svg><time></time>'
           : "") +
         "</div>"
-      : "") +
+      : '<div class="portrait">' + icon(j) + "</div>") +
     '<div class="info"><div><b>' +
     who(j) +
     '</b><small class="team' +
@@ -268,7 +276,13 @@ function seat(j) {
             : "") +
         "</span>"
       : btn("sit:" + j, "入座", "plus")) +
-    "</div></div>"
+    "</div>" +
+    (p && active() && !g.order.includes(j) && !isMe
+      ? '<div class="backs" aria-hidden="true">' +
+        "<i></i>".repeat(Math.min(3, rest ?? 3)) +
+        "</div>"
+      : "") +
+    "</div>"
   );
 }
 function draw(old) {
@@ -331,7 +345,7 @@ function draw(old) {
   html +=
     '<section class="arena ' +
     (a && i >= 0 ? "live" : "waiting") +
-    '"><div class="felt"><div class="mark">放课后掼蛋</div></div>' +
+    '"><div class="felt"><div class="inlay"><div class="mark">放课后掼蛋</div></div></div>' +
     r.players.map((_, j) => seat(j)).join("");
   if (!a) {
     html +=
@@ -441,11 +455,13 @@ function draw(old) {
       tool("clear", "清空选择", "undo") +
       tool("rows", "切换单双排", "cards") +
       "</div>";
+  const flight = pref.motion && room.querySelector(".playzone .played");
+  const origin = flight && flight.getBoundingClientRect();
   room.innerHTML = html;
   if (a && i >= 0) layout();
   refreshSelection();
   tick();
-  effects(old);
+  effects(old, flight, origin);
 }
 function layout() {
   const hand = room.querySelector(".hand");
@@ -468,17 +484,17 @@ function layout() {
   const per = Math.ceil(n / rows);
   const cw = Math.min(
       146,
-      h / (rows === 2 ? 2.64 : 1.4),
+      h / (rows === 2 ? 2.68 : 1.59),
       width / Math.min(4, per),
     ),
     ch = cw * 1.4;
   const gap = Math.min(cw + 5, (width - cw) / Math.max(1, per - 1));
   hand.style.setProperty("--cw", cw + "px");
   hand.style.setProperty("--gap", gap + "px");
-  hand.style.setProperty("--corner", Math.min(gap, cw * 0.48) + "px");
+  hand.style.setProperty("--corner", Math.min(gap, cw * 0.41) + "px");
   hand.style.setProperty("--ch", ch + "px");
   hand.dataset.rows = rows;
-  hand.classList.toggle("stacked", gap < cw * 0.72);
+  hand.classList.toggle("stacked", gap < cw * 0.9);
   hand.innerHTML = Array.from({ length: rows }, (_, row) => {
     const list = cards.slice(row * per, (row + 1) * per);
     return (
@@ -492,6 +508,8 @@ function layout() {
             selected: selected.includes(c),
             allowed: allowed.includes(c),
             index: j,
+            spread: (2 * j - list.length + 1) / Math.max(7, list.length - 1),
+            depth: rows === 2 ? 0.045 : 0.12,
           }),
         )
         .join("") +
@@ -538,17 +556,17 @@ room.onpointerdown = (e) => {
     initial: selected.slice(),
     start: items.indexOf(+card.dataset.card),
     items,
-    left: row.getBoundingClientRect().left,
+    startX: e.clientX,
     gap: parseFloat(getComputedStyle(row).getPropertyValue("--gap")),
   };
   pick([+card.dataset.card], drag.initial);
 };
 room.onpointermove = (e) => {
   if (!drag || drag.id !== e.pointerId) return;
-  const { initial, start, items, left, gap } = drag;
+  const { initial, start, items, startX, gap } = drag;
   const end = Math.min(
     items.length - 1,
-    Math.max(0, Math.floor((e.clientX - left) / gap)),
+    Math.max(0, start + Math.round((e.clientX - startX) / gap)),
   );
   pick(items.slice(Math.min(start, end), Math.max(start, end) + 1), initial);
 };
@@ -794,59 +812,107 @@ document.onclick = async (e) => {
   else if (t === "return") send(t, { card: selected[0] });
   else if (["pass", "ready", "leave"].includes(t)) send(t);
 };
-function effects(old) {
+function effects(old, flight, origin) {
   if (!pref.motion) return;
   const prev = old?.game,
     g = state.game;
   if (!g) return;
+  const played = room.querySelector(".played");
+  const changed = prev?.last?.cards.join() !== g.last?.cards.join();
+  function reveal(delay) {
+    room.querySelector(".center")?.animate([{ opacity: 0 }, { opacity: 1 }], {
+      delay,
+      duration: 130,
+      fill: "backwards",
+    });
+  }
   if (active() && (!prev || prev.turn < 0)) {
-    room.querySelectorAll(".hand .card").forEach((el, i) =>
+    const hand = room.querySelector(".hand");
+    if (!hand) return;
+    reveal(420);
+    const top = hand.getBoundingClientRect().top;
+    // Opacity on the 3D container would flatten the two printed sides.
+    hand.querySelectorAll(".stock").forEach((el, i) => {
+      const box = el.parentElement.getBoundingClientRect();
+      const x = innerWidth / 2 - box.left - box.width / 2;
+      const y = top * 0.48 - box.top - box.height / 2;
+      const delay = i * 13;
+      el.parentElement.animate([{ opacity: 0 }, { opacity: 1 }], {
+        duration: 40,
+        delay,
+        fill: "backwards",
+      });
       el.animate(
         [
-          { opacity: 0, translate: "0 40%" },
-          { opacity: 1, translate: "0 0" },
+          {
+            transform: `translate(${x}px,${y}px) rotate(-14deg) rotateY(180deg)`,
+          },
+          {
+            transform: `translate(${x * 0.44}px,${y * 0.61}px) rotate(-5deg) rotateY(125deg)`,
+            offset: 0.43,
+          },
+          {
+            transform: "translate(0,0) rotate(0deg) rotateY(0deg)",
+          },
         ],
-        { duration: 200, delay: i * 16, easing: "ease-out", fill: "backwards" },
+        {
+          duration: 390,
+          delay,
+          easing: "cubic-bezier(.3,.06,.22,1)",
+          fill: "backwards",
+        },
+      );
+    });
+  }
+  if (flight && prev?.turn >= 0 && (changed || !active())) {
+    if (!played) reveal(220);
+    flight.classList.add("collect");
+    Object.assign(flight.style, {
+      left: origin.x + "px",
+      top: origin.y + "px",
+      width: origin.width + "px",
+    });
+    room.append(flight);
+    flight.animate(
+      [
+        { transform: "translate(0,0)", opacity: 1 },
+        {
+          transform: "translate(-4vw,-2vh) rotate(-4deg)",
+          opacity: 0.85,
+          offset: 0.48,
+        },
+        { transform: "translate(-14vw,-10vh) rotate(-12deg)", opacity: 0 },
+      ],
+      { duration: 270, easing: "ease-in" },
+    ).onfinish = () => flight.remove();
+  }
+  if (played && prev && changed) {
+    room.querySelector(".lastlabel").animate([{ opacity: 0 }, { opacity: 1 }], {
+      delay: 190,
+      duration: 135,
+      fill: "backwards",
+    });
+    const delta = (g.last.seat - Math.max(0, state.me) + 4) % 4;
+    const from = ["0,24vh", "30vw,0", "0,-14vh", "-30vw,0"][delta];
+    [...played.children].forEach((card, i) =>
+      card.animate(
+        [
+          {
+            transform: `translate(${from}) rotate(${delta === 1 ? 9 : -9}deg)`,
+            opacity: 0,
+          },
+          { opacity: 1, offset: 0.27 },
+          { transform: "translate(0,-.55vh) rotate(-1deg)", offset: 0.84 },
+          { transform: "translate(0,0) rotate(0deg)" },
+        ],
+        {
+          duration: 310,
+          delay: i * 14,
+          easing: "cubic-bezier(.22,.45,.32,1)",
+          fill: "backwards",
+        },
       ),
     );
-  }
-  const played = room.querySelector(".played");
-  if (played && prev && prev.last?.cards.join() !== g.last.cards.join()) {
-    const delta = (g.last.seat - Math.max(0, state.me) + 4) % 4;
-    const from = ["0 11vh", "14vw 0", "0 -11vh", "-14vw 0"][delta];
-    played.animate(
-      [
-        { translate: from, scale: 0.78, opacity: 0 },
-        { translate: "0 0", scale: 1, opacity: 1 },
-      ],
-      { duration: 220, easing: "ease-out" },
-    );
-    if (g.last.shape.tier >= 4) {
-      const flash = document.createElement("div");
-      flash.className = "blast";
-      played.before(flash);
-      flash.animate(
-        [
-          { scale: 0.6, opacity: 0 },
-          { scale: 0.9, opacity: 1, offset: 0.32 },
-          { scale: 1.35, opacity: 0 },
-        ],
-        { duration: 570, easing: "ease-out" },
-      ).onfinish = () => flash.remove();
-    }
-  }
-  if (prev?.last && prev.turn >= 0 && (!g.last || g.turn < 0)) {
-    const ghost = document.createElement("div");
-    ghost.className = "played collect";
-    ghost.innerHTML = prev.last.cards.map((c) => Card(c, prev.level)).join("");
-    room.querySelector(".arena").append(ghost);
-    ghost.animate(
-      [
-        { scale: 1, opacity: 1 },
-        { scale: 0.48, translate: "0 -10vh", opacity: 0 },
-      ],
-      { duration: 260, easing: "ease-in" },
-    ).onfinish = () => ghost.remove();
   }
 }
 if (/^\d{6}$/.test(urlCode)) {

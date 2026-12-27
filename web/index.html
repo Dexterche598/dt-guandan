@@ -6,14 +6,21 @@
       name="viewport"
       content="width=device-width,initial-scale=1,viewport-fit=cover"
     />
-    <meta name="theme-color" content="#14243b" />
+    <meta name="theme-color" content="#0b2924" />
     <title>放课后掼蛋</title>
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
     <main id="home">
-      <div class="scenery"></div>
-      <div class="hero"></div>
+      <div class="gallery" aria-hidden="true">
+        <div class="reverse"></div>
+        <div class="print second"><span>K</span></div>
+        <div class="print cover">
+          <div class="scenery"><div class="hero"></div></div>
+          <span class="index"></span><span class="index inverted"></span>
+          <div id="signature"></div>
+        </div>
+      </div>
       <header>
         <label class="profile"
           ><span class="portrait"></span
@@ -30,11 +37,9 @@
         ></button>
       </header>
       <div class="menu">
-        <div class="edition">
-          <span data-icon="pulse"></span> BAND SESSION
-        </div>
+        <div class="edition"></div>
         <h1>放课后<span>掼蛋</span></h1>
-        <div class="caption">After School Guandan <i></i> 04 PLAYERS</div>
+        <div class="caption">After School Guandan</div>
         <button id="create" class="ticket primary" data-action="create">
           <span data-icon="plus"></span>创建房间<span data-icon="right"></span>
         </button>
@@ -43,7 +48,7 @@
         </button>
       </div>
       <footer>
-        <div class="switchLabel">主题切换<small>BAND SELECT</small></div>
+        <div class="switchLabel">乐队主题</div>
         <div id="themes"></div>
       </footer>
     </main>
