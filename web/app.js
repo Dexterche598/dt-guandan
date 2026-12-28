@@ -9,6 +9,7 @@ import {
   faceArt,
 } from "./kit.js";
 import { hints } from "./hints.js";
+import { arrange } from "./strategy.js";
 import { rank, ranks, shapes } from "./rules.js";
 const $ = (id) => document.getElementById(id),
   panel = $("panel"),
@@ -35,6 +36,7 @@ const pref = {
   theme: 0,
   seconds: 30,
   rows: "auto",
+  smart: false,
   motion: !matchMedia("(prefers-reduced-motion: reduce)").matches,
   ...JSON.parse(localStorage.dtPrefs || "{}"),
 };
@@ -74,7 +76,8 @@ function theme() {
   localStorage.dtPrefs = JSON.stringify(pref);
 }
 theme();
-function note(s) {
+function note(s, tip = false) {
+  $("notice").classList.toggle("sortTip", tip);
   $("notice").textContent = s;
   clearTimeout(noticeTimer);
   noticeTimer = setTimeout(() => ($("notice").textContent = ""), 3000);
@@ -154,12 +157,17 @@ function enter(code, watch = false) {
       }
       if (dialog === "options") panel.close();
       if (dialog === "records" && panel.open) openPanel("records");
+      if (dialog === "bots" && panel.open) {
+        if (active() || state.me < 0 || state.me !== state.host) panel.close();
+        else openPanel("bots");
+      }
       drag = null;
       options = [];
       hintIndex = 0;
       selected = selected.filter((c) => state.game?.hand.includes(c));
       const finishedMove =
         old?.game?.turn === state.me && old?.game?.turn !== state.game?.turn;
+      if (finishedMove || (old?.game && !active())) note("");
       const returned = old?.game?.allowed.length && !state.game?.allowed.length;
       if (finishedMove || returned || !active()) selected = [];
       draw(old);
@@ -253,6 +261,9 @@ function seat(j) {
     (p
       ? '<div class="portrait">' +
         faceArt(j + "-q") +
+        (p.bot
+          ? '<span class="botTag" aria-label="机器人" title="机器人">AI</span>'
+          : "") +
         (turn
           ? '<svg class="ring" viewBox="0 0 100 100"><circle pathLength="100" cx="50" cy="50" r="47"/></svg><time></time>'
           : "") +
@@ -389,6 +400,9 @@ function draw(old) {
       r.viewers.length +
       ' 人观战</p><div class="buttons">' +
       btn("invite", "邀请", "copy") +
+      (i >= 0 && r.host === i && r.players.some((p) => !p || p.bot)
+        ? btn("bots", "机器人", "bot")
+        : "") +
       (i >= 0
         ? btn(
             "ready",
@@ -452,6 +466,7 @@ function draw(old) {
   if (a && i >= 0)
     html +=
       '<div class="hand" aria-label="我的手牌"></div><div class="handtools">' +
+      btn("smart", pref.smart ? "还原" : "理牌") +
       tool("clear", "清空选择", "undo") +
       tool("rows", "切换单双排", "cards") +
       "</div>";
@@ -463,14 +478,27 @@ function draw(old) {
   tick();
   effects(old, flight, origin);
 }
+let sortedKey = "",
+  packs = [];
 function layout() {
   const hand = room.querySelector(".hand");
   if (!hand) return;
+  const sortButton = room.querySelector('[data-action="smart"]');
+  sortButton.textContent = pref.smart ? "还原" : "理牌";
+  sortButton.title = pref.smart ? "恢复原顺序" : "智能理牌";
+  sortButton.setAttribute("aria-pressed", String(pref.smart));
+  sortButton.disabled = !state.game.hand.length;
   if (!state.game.hand.length) {
     hand.replaceChildren();
     return;
   }
-  const { level, hand: cards, allowed } = state.game,
+  const { level, hand: original, allowed } = state.game;
+  const id = level + ":" + original.join(",");
+  if (pref.smart && sortedKey !== id) {
+    packs = arrange(original, level);
+    sortedKey = id;
+  }
+  const cards = pref.smart ? packs.flatMap((p) => p.cards) : original,
     n = cards.length;
   const width = hand.clientWidth,
     h = hand.clientHeight;
@@ -516,7 +544,26 @@ function layout() {
       "</div>"
     );
   }).join("");
+  if (pref.smart) {
+    const buttons = hand.querySelectorAll(".card");
+    let offset = 0;
+    packs.forEach(({ cards, label }, i) => {
+      const first = offset;
+      for (let j = 0; j < cards.length; j++) {
+        const el = buttons[offset++];
+        if (label === "散牌") continue;
+        el.dataset.pack = i;
+        el.title = label + " · 双击选整组";
+        el.style.setProperty(
+          "--band",
+          ["#0b817b", "#985087", "#b57220", "#365997"][i % 4],
+        );
+        if (offset === first + 1) el.classList.add("packFirst");
+      }
+    });
+  }
 }
+let lastTap;
 window.addEventListener("resize", () => {
   drag = null;
   layout();
@@ -553,6 +600,8 @@ room.onpointerdown = (e) => {
     items = [...row.children].map((b) => +b.dataset.card);
   drag = {
     id: e.pointerId,
+    card,
+    moved: false,
     initial: selected.slice(),
     start: items.indexOf(+card.dataset.card),
     items,
@@ -564,13 +613,30 @@ room.onpointerdown = (e) => {
 room.onpointermove = (e) => {
   if (!drag || drag.id !== e.pointerId) return;
   const { initial, start, items, startX, gap } = drag;
+  if (Math.abs(e.clientX - startX) > gap * 0.5) drag.moved = true;
   const end = Math.min(
     items.length - 1,
     Math.max(0, start + Math.round((e.clientX - startX) / gap)),
   );
   pick(items.slice(Math.min(start, end), Math.max(start, end) + 1), initial);
 };
-room.onpointerup = room.onlostpointercapture = (e) => {
+// The room captures pointers for sliding, so native dblclick targets the
+// room rather than the card. Recognize a pair of unmoved taps here.
+room.onpointerup = (e) => {
+  if (drag?.id !== e.pointerId) return;
+  const { card, moved } = drag;
+  drag = null;
+  if (moved || !card.hasAttribute("data-pack") || pending()) {
+    lastTap = undefined;
+    return;
+  }
+  if (lastTap?.card === card && e.timeStamp - lastTap.time < 360) {
+    selected = packs[+card.dataset.pack].cards.slice();
+    lastTap = undefined;
+    refreshSelection();
+  } else lastTap = { card, time: e.timeStamp };
+};
+room.onlostpointercapture = (e) => {
   if (drag?.id === e.pointerId) drag = null;
 };
 room.onpointercancel = () => {
@@ -613,6 +679,31 @@ function openPanel(type) {
       '"></label><div class="buttons"><button id="watch" data-action="watch">' +
       icon("eye") +
       '观战</button><button class="primary" id="enter" data-action="enter">加入房间</button></div>';
+  } else if (type === "bots") {
+    title = "机器人";
+    h =
+      r.players
+        .map((p, j) => {
+          const pos = ["自己", "下家", "对家", "上家"][(j - r.me + 4) % 4];
+          return (
+            '<div class="botSeat"><span>' +
+            pos +
+            "</span><b>" +
+            who(j) +
+            "</b>" +
+            (!p
+              ? btn("addBot:" + j, "添加", "plus")
+              : p.bot
+                ? btn("removeBot:" + j, "移除", "close")
+                : "真人") +
+            "</div>"
+          );
+        })
+        .join("") +
+      "<p>机器人自动准备和出牌。换座后请重新准备。</p>" +
+      (r.players.includes(null)
+        ? btn("fillBots", "补齐全部空位", "bot", "primary")
+        : "");
   } else if (type === "settings") {
     title = "偏好设置";
     const select = (id, label, values) =>
@@ -767,7 +858,9 @@ document.onclick = async (e) => {
       busy(false);
       note("建房失败，请重试");
     }
-  } else if (["settings", "join", "chat", "records", "credits"].includes(t))
+  } else if (
+    ["settings", "join", "chat", "records", "credits", "bots"].includes(t)
+  )
     openPanel(t);
   else if (t === "close") panel.close();
   else if (t === "enter" || t === "watch") {
@@ -789,6 +882,18 @@ document.onclick = async (e) => {
     } catch {
       prompt("复制邀请链接", location.href);
     }
+  } else if (t === "addBot" || t === "removeBot" || t === "fillBots") {
+    if (t === "fillBots") panel.close();
+    send("bots", {
+      op: t === "fillBots" ? "fill" : t === "addBot" ? "add" : "remove",
+      index: j,
+    });
+  } else if (t === "smart") {
+    pref.smart = !pref.smart;
+    localStorage.dtPrefs = JSON.stringify(pref);
+    layout();
+    if (pref.smart && !pending()) note("双击选整组", true);
+    else if ($("notice").classList.contains("sortTip")) note("");
   } else if (t === "rows") {
     pref.rows = room.querySelector(".hand").dataset.rows === "2" ? "1" : "2";
     theme();

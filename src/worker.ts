@@ -1,5 +1,14 @@
 import { DurableObject } from "cloudflare:workers";
-import { code, create, processMessage, project, type Room } from "./room.ts";
+import {
+  botDelay,
+  botSeat,
+  botStep,
+  code,
+  create,
+  processMessage,
+  project,
+  type Room,
+} from "./room.ts";
 type Env = { ROOMS: DurableObjectNamespace<Table> };
 export default {
   async fetch(req: Request, env: Env) {
@@ -39,6 +48,17 @@ export class Table extends DurableObject<Env> {
     for (const s of this.peers)
       s.send(JSON.stringify(project(r, s.deserializeAttachment(), ids)));
   }
+  // Durable alarms survive hibernation. Chat and spectators must not
+  // postpone an already scheduled turn.
+  async schedule(r: Room) {
+    if (botSeat(r, this.online) < 0) return;
+    const due = Date.now() + botDelay;
+    const alarm = await this.ctx.storage.getAlarm();
+    if (alarm === null || alarm > due) {
+      this.ctx.storage.kv.put("botWake", true);
+      await this.ctx.storage.setAlarm(due);
+    }
+  }
   async fetch(req: Request) {
     if (req.method === "POST") {
       if (this.state) return new Response(null, { status: 409 });
@@ -51,7 +71,7 @@ export class Table extends DurableObject<Env> {
     if (!this.state) pair[1].close(4004, "房间不存在");
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
-  webSocketMessage(s: WebSocket, data: string | ArrayBuffer) {
+  async webSocketMessage(s: WebSocket, data: string | ArrayBuffer) {
     const id = s.deserializeAttachment();
     try {
       const r = this.state;
@@ -69,6 +89,7 @@ export class Table extends DurableObject<Env> {
       }
       if (m.t === "leave") s.close(4000, "已退出");
       this.broadcast(result.draft);
+      if (m.t !== "chat") await this.schedule(result.draft);
     } catch (e) {
       s.send(JSON.stringify({ error: (e as Error).message }));
       if (!id) s.close(4003, "无法加入");
@@ -79,11 +100,23 @@ export class Table extends DurableObject<Env> {
     const r = this.state;
     if (!r) return;
     this.broadcast(r);
-    if (!this.peers.length)
+    if (!this.peers.length) {
+      this.ctx.storage.kv.delete("botWake");
       await this.ctx.storage.setAlarm(Date.now() + expiry);
+    }
   }
   async alarm() {
-    if (this.peers.length) await this.ctx.storage.setAlarm(Date.now() + expiry);
-    else await this.ctx.storage.deleteAll();
+    // A turn alarm must never expire a room during a disconnect.
+    if (!this.peers.length && !this.ctx.storage.kv.get("botWake"))
+      return this.ctx.storage.deleteAll();
+    const r = this.state;
+    const draft = r && botStep(r, this.online);
+    if (draft) {
+      this.ctx.storage.kv.put("room", draft);
+      this.broadcast(draft);
+    }
+    const again = !!draft && botSeat(draft, this.online) >= 0;
+    this.ctx.storage.kv.put("botWake", again);
+    await this.ctx.storage.setAlarm(Date.now() + (again ? botDelay : expiry));
   }
 }

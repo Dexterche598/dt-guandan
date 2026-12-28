@@ -3,7 +3,15 @@ import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { WebSocketServer } from "ws";
-import { code, create, project, processMessage } from "./room.ts";
+import {
+  botDelay,
+  botSeat,
+  botStep,
+  code,
+  create,
+  project,
+  processMessage,
+} from "./room.ts";
 export function server(file = "dt.sqlite") {
   const db = new DatabaseSync(file);
   db.exec(
@@ -18,9 +26,28 @@ export function server(file = "dt.sqlite") {
       (s) => s.room === k && s.id && s.readyState === 1,
     );
   const online = (k) => new Set(clients(k).map((s) => s.id));
+  const turns = new Map();
   function broadcast(k, r) {
     const ids = online(k);
     for (const s of clients(k)) s.send(JSON.stringify(project(r, s.id, ids)));
+    if (botSeat(r, ids) < 0) {
+      clearTimeout(turns.get(k));
+      turns.delete(k);
+    } else if (!turns.has(k)) {
+      turns.set(
+        k,
+        setTimeout(() => {
+          turns.delete(k);
+          const row = read.get(k);
+          if (!row) return;
+          const draft = botStep(JSON.parse(row.data), online(k));
+          if (draft) {
+            write(k, draft);
+            broadcast(k, draft);
+          }
+        }, botDelay),
+      );
+    }
   }
   const http = createServer((req, res) => {
     const path = req.url.split("?")[0];
@@ -122,6 +149,7 @@ export function server(file = "dt.sqlite") {
   cleanup.unref();
   http.on("close", () => {
     clearInterval(cleanup);
+    for (const timer of turns.values()) clearTimeout(timer);
     db.close();
   });
   return http;

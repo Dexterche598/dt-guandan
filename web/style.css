@@ -1584,6 +1584,117 @@ time {
 .hand .row:first-child:not(:last-child) .inverted {
   display: none;
 }
+.botTag {
+  position: absolute;
+  left: -0.5em;
+  top: -0.25em;
+  color: #42290e;
+  font:
+    800 max(10px, 0.74em)/1.4 Georgia,
+    serif;
+  padding: 0 0.34em;
+  border-radius: 0.32em;
+  background: var(--brass);
+  text-shadow: none;
+  box-shadow: 0 1px 3px #100a06ac;
+}
+#notice.sortTip:not(:empty) {
+  top: min(1.5vh, 13px);
+  bottom: auto;
+  font-size: clamp(11px, 1.1vw, 16px);
+  color: var(--gold);
+  padding: 0.36em 0.8em;
+  background: #150f09c9;
+  white-space: nowrap;
+}
+@media (max-aspect-ratio: 1/1) {
+  #notice.sortTip:not(:empty) {
+    top: clamp(37px, 6vh, 53px);
+  }
+}
+.botSeat {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  min-height: 3em;
+  border-bottom: 1px solid #ebd5a327;
+  color: #d5cbaa;
+}
+.botSeat b {
+  color: #fff6df;
+  flex: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.botSeat button {
+  font-size: 0.87em;
+  height: 2.35em;
+}
+.wait .buttons:has([data-action="bots"]) button {
+  min-width: 0;
+  padding-inline: 1em;
+}
+.handtools [data-action="smart"] {
+  font-size: 0.94em;
+  width: 2.68em;
+  height: 2.68em;
+  justify-self: center;
+}
+.handtools [data-action="smart"][aria-pressed="true"] {
+  background: var(--brass);
+  color: #442710;
+  text-shadow: none;
+}
+.row [data-pack] .front:before {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: clamp(4px, 0.86vh, 9px);
+  background: var(--band);
+  z-index: 1;
+}
+.row [data-pack] .front {
+  border-top: clamp(2px, 0.42vh, 5px) solid var(--band);
+}
+.row .packFirst .front:before {
+  border-left: 3px solid #f8eed1;
+}
+.row [data-pack].up .front:after {
+  z-index: 2;
+}
+@media (max-height: 600px) and (orientation: landscape) {
+  .handtools {
+    gap: 0.55dvh;
+  }
+  .handtools button,
+  .handtools [data-action="smart"] {
+    width: min(2.8em, 6vw);
+    height: min(2.8em, 9.6dvh);
+  }
+  dialog:has(.botSeat) {
+    padding: 0.75em 1.3em;
+  }
+  dialog:has(.botSeat) header {
+    margin-bottom: 0.2em;
+  }
+  .botSeat {
+    min-height: 2.55em;
+  }
+}
+@media (max-width: 650px) {
+  .wait .buttons:has([data-action="bots"]) {
+    gap: 0.5em;
+  }
+  .wait .buttons:has([data-action="bots"]) button {
+    padding-inline: 0.85em;
+  }
+  .wait .buttons:has([data-action="bots"]) svg {
+    display: none;
+  }
+}
 .played:has(:nth-child(9)) {
   --cw: min(7.8vw, 11vh);
 }

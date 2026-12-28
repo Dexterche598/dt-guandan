@@ -11,8 +11,14 @@ import {
   type Score,
 } from "./game.ts";
 import { random } from "./cards.ts";
+import { chooseMove, chooseReturn } from "../web/strategy.js";
 export const code = () => String(100000 + random(900000));
-export type Player = { id: string; name: string; ready: boolean };
+export type Player = {
+  id: string;
+  name: string;
+  ready: boolean;
+  bot?: boolean;
+};
 export type Room = {
   v: number;
   seats: (Player | null)[];
@@ -37,7 +43,11 @@ export const create = (): Room => ({
 export const seat = (r: Room, id: string) =>
   r.seats.findIndex((p) => p?.id === id);
 export const active = (r: Room) => !!r.g && r.g.turn !== -1;
-const owner = (r: Room) => r.seats.findIndex(Boolean);
+const owner = (r: Room) => r.seats.findIndex((p) => p && !p.bot);
+const present = (p: Player, online: Set<string>) => !!p.bot || online.has(p.id);
+function resetReady(r: Room) {
+  for (const p of r.seats) if (p) p.ready = !!p.bot;
+}
 const clean = (s: unknown, n: number) =>
   typeof s === "string"
     ? s
@@ -70,7 +80,13 @@ export function project(r: Room, id: string, online: Set<string>) {
     history: r.history,
     chat: r.chat,
     players: r.seats.map(
-      (p) => p && { name: p.name, ready: p.ready, online: online.has(p.id) },
+      (p) =>
+        p && {
+          name: p.name,
+          ready: p.ready,
+          online: present(p, online),
+          bot: !!p.bot,
+        },
     ),
     viewers: r.viewers.filter((p) => online.has(p.id)).map((p) => p.name),
     game: g && {
@@ -112,9 +128,38 @@ export function act(r: Room, id: string, m: any, online: Set<string>) {
     }
     if (i >= 0) r.seats[i] = null;
     else r.viewers = r.viewers.filter((q) => q.id !== id);
+    if (i >= 0 && owner(r) < 0) r.seats.fill(null);
   } else {
     check(i >= 0, "观战中");
-    if (m.t === "config") {
+    if (m.t === "bots") {
+      check(!active(r) && owner(r) === i, "仅房主可在局间调整机器人");
+      const add = (j: number) => {
+        check(r.seats[j] === null, "座位已占用");
+        r.seats[j] = {
+          id: "bot:" + j,
+          name: ["青禾", "小满", "白露", "冬青"][j],
+          ready: true,
+          bot: true,
+        };
+      };
+      if (m.op === "fill") {
+        check(r.seats.includes(null), "没有空位");
+        r.seats.forEach((q, j) => {
+          if (!q) add(j);
+        });
+      } else {
+        check(
+          Number.isInteger(m.index) && m.index >= 0 && m.index < 4,
+          "座位无效",
+        );
+        if (m.op === "add") add(m.index);
+        else {
+          check(m.op === "remove" && r.seats[m.index]?.bot, "只能移除机器人");
+          r.seats[m.index] = null;
+        }
+      }
+      resetReady(r);
+    } else if (m.t === "config") {
       check(!active(r) && owner(r) === i && !r.g, "仅首局房主可设置");
       check(
         ["single", "match"].includes(m.mode) &&
@@ -125,13 +170,11 @@ export function act(r: Room, id: string, m: any, online: Set<string>) {
       );
       r.mode = m.mode;
       r.level = m.mode === "single" ? m.level : 0;
-      r.seats.forEach((q) => {
-        if (q) q.ready = false;
-      });
+      resetReady(r);
     } else if (m.t === "ready") {
       check(!active(r), "已经开局");
       p.ready = !p.ready;
-      if (r.seats.every((q) => q?.ready && online.has(q.id))) {
+      if (r.seats.every((q) => q?.ready && present(q, online))) {
         const reset = r.score.champ !== undefined || r.mode === "single";
         if (reset) r.score = fresh();
         const prior = reset ? [] : (g?.order ?? []);
@@ -166,6 +209,7 @@ export function act(r: Room, id: string, m: any, online: Set<string>) {
             names: r.seats.map((q) => q!.name),
           });
           if (r.history.length > 100) r.history.shift();
+          resetReady(r);
         }
       }
     }
@@ -190,4 +234,36 @@ export function processMessage(
     if (reply) return { reply };
   }
   return { draft };
+}
+
+export const botDelay = 950;
+export function botSeat(r: Room, online: Set<string>) {
+  const g = r.g;
+  if (!g || g.turn < 0 || !r.seats.some((p) => p && !p.bot && online.has(p.id)))
+    return -1;
+  const pending = g.tribute.filter((t) => t.back === undefined);
+  if (pending.length) return pending.find((t) => r.seats[t.to]?.bot)?.to ?? -1;
+  return r.seats[g.turn]?.bot ? g.turn : -1;
+}
+
+// Re-evaluate the latest persisted state after the delay. Robots submit
+// exactly one action through the same validation and settlement as humans.
+export function botStep(r: Room, online: Set<string>) {
+  const i = botSeat(r, online);
+  if (i < 0) return;
+  const id = r.seats[i]!.id;
+  const { hand, allowed, level, last, remaining } = project(
+    r,
+    id,
+    online,
+  ).game!;
+  const move = allowed.length
+    ? undefined
+    : chooseMove(hand, level, last, i, remaining);
+  const message = allowed.length
+    ? { t: "return", card: chooseReturn(hand, level, allowed) }
+    : move
+      ? { t: "play", cards: move.cards, label: move.shape.label }
+      : { t: "pass" };
+  return processMessage(r, id, { ...message, v: r.v }, online).draft;
 }
