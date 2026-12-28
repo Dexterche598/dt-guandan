@@ -11,7 +11,7 @@ async function wait(f) {
   throw Error("wait timed out: " + f);
 }
 test("two rooms, 8 players + 2 spectators, reconnect, replay and isolation", async (t) => {
-  let base = process.env.DT_URL;
+  let base = process.env.DT_URL?.replace(/\/+$/, "");
   if (!base) {
     const http = server(":memory:").listen(0, "127.0.0.1");
     await once(http, "listening");

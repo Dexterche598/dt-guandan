@@ -22,7 +22,13 @@ async function main() {
       url = p.url();
       pages.push(p);
     }
-    for (const p of pages.slice(0, 4)) {
+    for (const [index, p] of pages.slice(0, 4).entries()) {
+      // Allow each independent socket to receive the preceding player's
+      // ready event and the spectator join before sending a versioned action.
+      await p
+        .locator(".wait p")
+        .filter({ hasText: index + " / 4 已准备 · 1 人观战" })
+        .waitFor();
       await p.click('[data-action="ready"]');
       await p
         .locator('[data-action="ready"]:has-text("取消准备"), .hand')

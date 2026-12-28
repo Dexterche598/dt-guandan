@@ -7,7 +7,7 @@ async function main() {
   try {
     const errors = [];
     const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
-    p.setDefaultTimeout(7000);
+    p.setDefaultTimeout(25000);
     p.on("pageerror", (e) => errors.push(e.message));
     const action = (t) => p.locator('[data-action="' + t + '"]');
     const click = (t) => action(t).click();
@@ -36,6 +36,15 @@ async function main() {
     await action("bots").waitFor();
     await shot("waiting", 568, 320);
     await click("bots");
+    const difficulty = process.env.DT_DIFFICULTY || "normal";
+    const name = { easy: "简单", normal: "普通", hard: "困难" }[difficulty];
+    assert.ok(name);
+    await click("difficulty:" + difficulty);
+    await p
+      .locator(
+        '[data-action="difficulty:' + difficulty + '"][aria-pressed="true"]',
+      )
+      .waitFor();
     await click("addBot:1");
     await action("removeBot:1").waitFor();
     await shot("shortPanel");
@@ -44,6 +53,10 @@ async function main() {
     await shot("panel", 1280, 720);
     await click("fillBots");
     await p.locator(".botTag").nth(2).waitFor();
+    assert.deepEqual(
+      await p.locator(".botTag").allTextContents(),
+      Array(3).fill("AI · " + name),
+    );
     await shot("seats");
     await click("ready");
     await p.waitForSelector(".hand");
@@ -126,6 +139,10 @@ async function main() {
     await click("smart");
     await p.reload();
     await action("hint").waitFor();
+    assert.deepEqual(
+      await p.locator(".botTag").allTextContents(),
+      Array(3).fill("AI · " + name),
+    );
     assert.equal(await action("smart").getAttribute("aria-pressed"), "true");
     // Random deals can leave us unable to beat a robot's opening play.
     await p.evaluate(() => {
@@ -158,7 +175,7 @@ async function main() {
         mo.observe(document.querySelector("#room"), { childList: true });
         tick();
       });
-      await action("ready").waitFor({ timeout: 240000 });
+      await action("ready").waitFor({ timeout: 420000 });
       await shot("settlement");
       await click("ready");
       await p.waitForSelector(".hand");

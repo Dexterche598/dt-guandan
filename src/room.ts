@@ -24,6 +24,7 @@ export type Room = {
   seats: (Player | null)[];
   viewers: Player[];
   mode: "single" | "match";
+  difficulty?: "easy" | "normal" | "hard";
   level: number;
   score: Score;
   g?: Game;
@@ -75,6 +76,7 @@ export function project(r: Room, id: string, online: Set<string>) {
     me: i,
     host: owner(r),
     mode: r.mode,
+    difficulty: r.difficulty ?? "normal",
     level: r.level,
     score: r.score,
     history: r.history,
@@ -142,7 +144,10 @@ export function act(r: Room, id: string, m: any, online: Set<string>) {
           bot: true,
         };
       };
-      if (m.op === "fill") {
+      if (m.op === "difficulty") {
+        check(["easy", "normal", "hard"].includes(m.difficulty), "难度无效");
+        r.difficulty = m.difficulty;
+      } else if (m.op === "fill") {
         check(r.seats.includes(null), "没有空位");
         r.seats.forEach((q, j) => {
           if (!q) add(j);
@@ -259,9 +264,9 @@ export function botStep(r: Room, online: Set<string>) {
   ).game!;
   const move = allowed.length
     ? undefined
-    : chooseMove(hand, level, last, i, remaining);
+    : chooseMove(hand, level, last, i, remaining, r.difficulty);
   const message = allowed.length
-    ? { t: "return", card: chooseReturn(hand, level, allowed) }
+    ? { t: "return", card: chooseReturn(hand, level, allowed, r.difficulty) }
     : move
       ? { t: "play", cards: move.cards, label: move.shape.label }
       : { t: "pass" };

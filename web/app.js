@@ -216,6 +216,7 @@ const pending = () =>
 const mine = () => active() && !pending() && state.me === state.game.turn;
 const who = (i) => esc(state.players[i]?.name || "空位");
 const team = (j) => (j % 2 ? "红队" : "蓝队");
+const difficulties = { easy: "简单", normal: "普通", hard: "困难" };
 const network = () => icon("network") + (connected ? "在线" : "重连中");
 function seat(j) {
   const { players, me, game: g, host } = state,
@@ -262,7 +263,9 @@ function seat(j) {
       ? '<div class="portrait">' +
         faceArt(j + "-q") +
         (p.bot
-          ? '<span class="botTag" aria-label="机器人" title="机器人">AI</span>'
+          ? '<span class="botTag" aria-label="机器人" title="机器人">AI · ' +
+            difficulties[state.difficulty ?? "normal"] +
+            "</span>"
           : "") +
         (turn
           ? '<svg class="ring" viewBox="0 0 100 100"><circle pathLength="100" cx="50" cy="50" r="47"/></svg><time></time>'
@@ -681,7 +684,28 @@ function openPanel(type) {
       '观战</button><button class="primary" id="enter" data-action="enter">加入房间</button></div>';
   } else if (type === "bots") {
     title = "机器人";
+    const difficulty = r.difficulty ?? "normal";
     h =
+      '<div class="difficulty" role="group" aria-label="全桌机器人难度">' +
+      Object.entries(difficulties)
+        .map(
+          ([key, name]) =>
+            '<button data-action="difficulty:' +
+            key +
+            '" aria-pressed="' +
+            (key === difficulty) +
+            '">' +
+            name +
+            "</button>",
+        )
+        .join("") +
+      '</div><p class="strategy">' +
+      {
+        easy: "从小牌开始，适合熟悉规则",
+        normal: "保留组合，配合队友出牌",
+        hard: "预判收尾，给队友送牌并拦截对手",
+      }[difficulty] +
+      "</p>" +
       r.players
         .map((p, j) => {
           const pos = ["自己", "下家", "对家", "上家"][(j - r.me + 4) % 4];
@@ -700,7 +724,7 @@ function openPanel(type) {
           );
         })
         .join("") +
-      "<p>机器人自动准备和出牌。换座后请重新准备。</p>" +
+      "<p class='botHelp'>难度对全桌机器人生效。调整后请重新准备。</p>" +
       (r.players.includes(null)
         ? btn("fillBots", "补齐全部空位", "bot", "primary")
         : "");
@@ -882,6 +906,9 @@ document.onclick = async (e) => {
     } catch {
       prompt("复制邀请链接", location.href);
     }
+  } else if (t === "difficulty") {
+    if (x !== (state.difficulty ?? "normal"))
+      send("bots", { op: "difficulty", difficulty: x });
   } else if (t === "addBot" || t === "removeBot" || t === "fillBots") {
     if (t === "fillBots") panel.close();
     send("bots", {

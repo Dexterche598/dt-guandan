@@ -62,12 +62,50 @@ export function arrange(hand, level) {
   return groups;
 }
 
+// Estimate turns left after a play. Use exact legality for a one-play
+// finish, then count intact groups and runs without searching other hands.
+function futureCost(rest, level) {
+  if (rest.length <= 10 && shapes(rest, level).length) return -60;
+  const counts = Array(15).fill(0);
+  for (const c of rest) counts[rank(c)]++;
+  let turns = 0,
+    singles = 0;
+  for (const n of counts) {
+    if (n) turns++;
+    if (n === 1) singles++;
+  }
+  let run = 0;
+  for (const n of counts.slice(0, 13)) {
+    run = n === 1 ? run + 1 : 0;
+    if (run === 5) {
+      turns -= 4;
+      singles -= 5;
+      run = 0;
+    }
+  }
+  return 6 * turns + 3 * singles;
+}
+
 // Inputs are restricted to what the seat can see, including censored counts.
-export function chooseMove(hand, level, last, me, remaining) {
+export function chooseMove(
+  hand,
+  level,
+  last,
+  me,
+  remaining,
+  difficulty = "normal",
+) {
   const moves = candidates(hand, level, last);
   const finish = moves.find((m) => m.cards.length === hand.length);
   if (finish) return finish;
+  if (difficulty === "easy") {
+    // Play low ranks first, without reserving pairs or planning a finish.
+    const simple = ({ shape, cards }) =>
+      shape.tier * 100 + shape.value + cards.length * 0.25;
+    return moves.sort((a, b) => simple(a) - simple(b))[0];
+  }
   const partner = (me + 2) % 4;
+  const hard = difficulty === "hard";
   const danger = remaining.some((n, i) => i % 2 !== me % 2 && n > 0 && n <= 2);
   if (
     last?.seat === partner &&
@@ -80,13 +118,42 @@ export function chooseMove(hand, level, last, me, remaining) {
     const strength = danger && last && !bomb ? -shape.value : shape.value;
     const lead = last ? 0 : 7 * (cards.length - 1);
     const risky = !last && danger && cards.length <= 2 ? 20 : 0;
-    return hold + strength + split + flexible * 13 + risky - lead;
+    const base = hold + strength + split + flexible * 13 + risky - lead;
+    if (!hard) return base;
+    const left = hand.filter((c) => !cards.includes(c));
+    const future = futureCost(left, level);
+    const feed =
+      !last &&
+      !danger &&
+      !bomb &&
+      remaining[partner] === cards.length &&
+      cards.length <= 2;
+    const block =
+      !last &&
+      !bomb &&
+      remaining.some(
+        (n, i) => i % 2 !== me % 2 && n === cards.length && n <= 3,
+      );
+    // Lead a control card if the rest can go out in one play.
+    const control = future < 0 && !last ? (bomb ? 65 : 2 * shape.value) : 0;
+    return base + future - control + (block ? 35 : 0) - (feed ? 38 : 0);
   };
-  const best = moves.sort((a, b) => cost(a) - cost(b))[0];
+  const best = moves
+    .map((move) => ({ move, cost: cost(move) }))
+    .sort((a, b) => a.cost - b.cost)[0]?.move;
   if (!best) return;
   if (
     last &&
     !danger &&
+    !(
+      hard &&
+      ((remaining[last.seat] <= 3 && remaining[last.seat] > 0) ||
+        (hand.length - best.cards.length <= 10 &&
+          shapes(
+            hand.filter((c) => !best.cards.includes(c)),
+            level,
+          ).length))
+    ) &&
     hand.length > 6 &&
     (best.split >= 90 ||
       (best.shape.tier &&
@@ -97,10 +164,18 @@ export function chooseMove(hand, level, last, me, remaining) {
   return best;
 }
 
-export function chooseReturn(hand, level, allowed) {
+export function chooseReturn(hand, level, allowed, difficulty = "normal") {
+  if (difficulty === "easy")
+    return allowed.slice().sort((a, b) => rank(a) - rank(b))[0];
   const cost = (c) =>
     power(rank(c), level) +
     (wild(c, level) ? 100 : 0) +
-    6 * hand.filter((d) => rank(d) === rank(c)).length;
+    6 * hand.filter((d) => rank(d) === rank(c)).length +
+    (difficulty === "hard"
+      ? futureCost(
+          hand.filter((d) => d !== c),
+          level,
+        )
+      : 0);
   return allowed.slice().sort((a, b) => cost(a) - cost(b))[0];
 }
