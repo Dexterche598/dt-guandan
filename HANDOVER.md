@@ -2,6 +2,8 @@
 
 [仓库主页](https://github.com/Dexterche598/dt-guandan) · [使用说明](README.md) · [大厅](docs/lobby.png) · [桌面对局](docs/table.png) · [手机横屏](docs/table-mobile.png) · [手机竖屏](docs/table-portrait.png)
 
+> [第一人称 3D 界面交接与 B 视角概念图](docs/HANDOVER-3D.md) · 目前暂停在概念评审阶段，尚未开发。当前正式版说明见下文。
+
 ## 1. 接手先看
 
 项目面向朋友之间的四人联机掼蛋，目标是让 10 人在中国大陆同时在线玩 1 小时，优先控制成本。每个房间支持 4 位玩家和最多 6 位观众。10 人中若要有 8 人同时打牌，开两间房，其余 2 人观战。
